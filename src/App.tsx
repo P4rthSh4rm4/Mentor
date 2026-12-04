@@ -11,6 +11,7 @@ import { StudentSetupPage } from '@/pages/auth/StudentSetupPage'
 import { MentorLayout } from '@/pages/mentor/MentorLayout'
 import { MentorMessagesPage } from '@/pages/mentor/MentorMessagesPage'
 import { MentorOverviewPage } from '@/pages/mentor/MentorOverviewPage'
+import { MentorPortalPage } from '@/pages/mentor/MentorPortalPage'
 import { MentorProfilePage } from '@/pages/mentor/MentorProfilePage'
 import { MentorRequestsPage } from '@/pages/mentor/MentorRequestsPage'
 import { MentorSessionsPage } from '@/pages/mentor/MentorSessionsPage'
@@ -32,6 +33,7 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/for-mentors" element={<MentorPortalPage />} />
 
             {/* Separate Student & Mentor Auth Entry Points */}
             <Route
@@ -105,6 +107,10 @@ export function App() {
             {/* Protected Mentor Dashboard */}
             <Route
               path="/mentor"
+              element={<MentorPortalPage />}
+            />
+            <Route
+              path="/mentor"
               element={
                 <ProtectedRoute allowedRole="mentor">
                   <MentorLayout
@@ -114,7 +120,6 @@ export function App() {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<Navigate to="/mentor/dashboard" replace />} />
               <Route path="dashboard" element={<MentorOverviewPage />} />
               <Route path="students" element={<MentorStudentsPage />} />
               <Route path="requests" element={<MentorRequestsPage />} />

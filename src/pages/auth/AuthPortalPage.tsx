@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import {
+  AlertCircle,
   ArrowLeft,
   Award,
   CheckCircle2,
@@ -19,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/contexts/AuthContext'
+import { cn } from '@/lib/utils'
 import type { UserRole } from '@/types/database'
 
 type AuthMode = 'login' | 'signup' | 'forgot'
@@ -47,6 +49,8 @@ export function AuthPortalPage({
   const [submitting, setSubmitting] = useState(false)
   const [verificationSentTo, setVerificationSentTo] = useState<string | null>(null)
   const [resetSent, setResetSent] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null)
 
   if (profile) {
     return (
@@ -62,8 +66,14 @@ export function AuthPortalPage({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setAuthError(null)
+    setUnconfirmedEmail(null)
+
     if (!isConfigured) {
-      toast.error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.')
+      const msg =
+        'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.'
+      setAuthError(msg)
+      toast.error(msg)
       return
     }
 
@@ -104,17 +114,22 @@ export function AuthPortalPage({
         toast.success('Password reset instructions sent to your email.')
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Authentication failed')
+      const message = err instanceof Error ? err.message : 'Authentication failed'
+      setAuthError(message)
+      if (message.toLowerCase().includes('email not confirmed')) {
+        setUnconfirmedEmail(email.trim())
+      }
+      toast.error(message)
     } finally {
       setSubmitting(false)
     }
   }
 
-  const handleResendVerification = async () => {
-    if (!verificationSentTo) return
+  const handleResendVerification = async (targetEmail: string) => {
+    if (!targetEmail) return
     try {
-      await resendVerificationEmail(verificationSentTo)
-      toast.success('Verification link resent.')
+      await resendVerificationEmail(targetEmail)
+      toast.success('Verification link resent to ' + targetEmail)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not resend verification email')
     }
@@ -128,6 +143,11 @@ export function AuthPortalPage({
         <BrandLogo />
         <div className="flex items-center gap-2">
           <ThemeToggle />
+          {!isStudent && (
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/for-mentors">Mentor Overview</Link>
+            </Button>
+          )}
           <Button asChild variant="ghost" size="sm">
             <Link to="/">
               <ArrowLeft className="h-4 w-4" />
@@ -137,17 +157,36 @@ export function AuthPortalPage({
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:py-16">
+      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:py-14">
         {/* Left info panel */}
         <div className="space-y-5 lg:col-span-5">
-          <Badge variant={isStudent ? 'default' : 'violet'} className="px-3 py-1">
-            {isStudent ? (
+          {/* Role Portal Switcher */}
+          <div className="inline-flex rounded-xl border border-border bg-secondary/60 p-1">
+            <Link
+              to={`/student/${mode === 'forgot' ? 'login' : mode}`}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all',
+                isStudent
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
               <GraduationCap className="h-3.5 w-3.5" />
-            ) : (
+              Student Portal
+            </Link>
+            <Link
+              to={`/mentor/${mode === 'forgot' ? 'login' : mode}`}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all',
+                !isStudent
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
               <Award className="h-3.5 w-3.5" />
-            )}
-            {isStudent ? 'Student Portal' : 'Mentor Portal'}
-          </Badge>
+              Mentor Portal
+            </Link>
+          </div>
 
           <h1 className="text-3xl font-bold tracking-tight">
             {mode === 'login' &&
@@ -155,23 +194,30 @@ export function AuthPortalPage({
             {mode === 'signup' &&
               (isStudent
                 ? 'Start Learning with Top Mentors'
-                : 'Share Your Expertise as a Mentor')}
+                : 'Register as a Mentor')}
             {mode === 'forgot' && 'Reset Your Password'}
           </h1>
 
           <p className="text-sm leading-relaxed text-muted-foreground">
             {isStudent
               ? 'Find verified industry mentors, book 1:1 sessions, submit assignments, and track your career growth.'
-              : 'Manage mentees, set weekly availability, assign projects, review submissions, and track student progress.'}
+              : 'Manage mentees, publish weekly availability slots, assign tasks, review submissions, and track student progress.'}
           </p>
 
           <div className="space-y-2.5 rounded-2xl border border-border bg-card/70 p-4 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2 text-foreground font-medium">
+            <div className="flex items-center gap-2 font-medium text-foreground">
               <ShieldCheck className="h-4 w-4 text-primary" />
-              Role-Isolated Access Control
+              Separate Role Accounts
             </div>
             <p>
-              Student and Mentor accounts are strictly separated. Looking for the{' '}
+              Student and Mentor accounts are isolated by role. Need to{' '}
+              <Link
+                to={`/${role}/${mode === 'signup' ? 'login' : 'signup'}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {mode === 'signup' ? `sign in as ${role}` : `create a new ${role} account`}
+              </Link>{' '}
+              or switch to the{' '}
               <Link
                 to={`/${otherRole}/${mode === 'forgot' ? 'login' : mode}`}
                 className="font-medium text-primary hover:underline"
@@ -184,23 +230,93 @@ export function AuthPortalPage({
         </div>
 
         {/* Right card */}
-        <Card className="lg:col-span-7 shadow-card">
+        <Card
+          className={cn(
+            'lg:col-span-7 shadow-card',
+            !isStudent && 'border-violet-500/30'
+          )}
+        >
           <CardHeader>
-            <CardTitle className="text-xl">
-              {mode === 'login' && `${isStudent ? 'Student' : 'Mentor'} Sign In`}
-              {mode === 'signup' && `Create ${isStudent ? 'Student' : 'Mentor'} Account`}
-              {mode === 'forgot' && 'Forgot Password'}
-            </CardTitle>
+            {/* Quick Sign In / Sign Up Switcher inside Card */}
+            {mode !== 'forgot' && (
+              <div className="mb-3 grid grid-cols-2 rounded-xl bg-secondary/70 p-1">
+                <Link
+                  to={`/${role}/login`}
+                  onClick={() => {
+                    setAuthError(null)
+                    setVerificationSentTo(null)
+                  }}
+                  className={cn(
+                    'rounded-lg py-1.5 text-center text-xs font-semibold transition-all',
+                    mode === 'login'
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {isStudent ? 'Student Sign In' : 'Mentor Sign In'}
+                </Link>
+                <Link
+                  to={`/${role}/signup`}
+                  onClick={() => {
+                    setAuthError(null)
+                    setVerificationSentTo(null)
+                  }}
+                  className={cn(
+                    'rounded-lg py-1.5 text-center text-xs font-semibold transition-all',
+                    mode === 'signup'
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {isStudent ? 'Student Sign Up' : 'Mentor Sign Up'}
+                </Link>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-xl">
+                {mode === 'login' && `${isStudent ? 'Student' : 'Mentor'} Sign In`}
+                {mode === 'signup' && `Create ${isStudent ? 'Student' : 'Mentor'} Account`}
+                {mode === 'forgot' && 'Forgot Password'}
+              </CardTitle>
+              <Badge variant={isStudent ? 'default' : 'violet'} className="capitalize">
+                {role}
+              </Badge>
+            </div>
             <CardDescription>
-              {mode === 'login' && 'Enter your email and password to access your dashboard.'}
+              {mode === 'login' &&
+                `Enter your ${role} credentials to access the ${role} dashboard.`}
               {mode === 'signup' &&
-                'Register with your email. You will verify your email and complete your profile.'}
+                `Register a new ${role} account. You will verify your email and complete your ${role} profile.`}
               {mode === 'forgot' &&
                 'Enter your registered email address and we will send a recovery link.'}
             </CardDescription>
           </CardHeader>
 
           <CardContent>
+            {authError && (
+              <div className="mb-4 space-y-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs text-destructive">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <p className="font-semibold">Unable to sign in</p>
+                    <p className="mt-0.5 leading-relaxed">{authError}</p>
+                  </div>
+                </div>
+                {unconfirmedEmail && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-1 border-destructive/40 text-foreground"
+                    onClick={() => handleResendVerification(unconfirmedEmail)}
+                  >
+                    Resend Confirmation Email to {unconfirmedEmail}
+                  </Button>
+                )}
+              </div>
+            )}
+
             {verificationSentTo ? (
               <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5">
                 <div className="flex items-center gap-2.5 text-emerald-700 dark:text-emerald-300">
@@ -213,11 +329,22 @@ export function AuthPortalPage({
                   link in your inbox to verify your email and launch your {role} profile setup.
                 </p>
                 <div className="flex flex-wrap gap-3">
-                  <Button type="button" variant="outline" size="sm" onClick={handleResendVerification}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleResendVerification(verificationSentTo)}
+                  >
                     Resend verification email
                   </Button>
-                  <Button asChild size="sm">
-                    <Link to={`/${role}/login`}>Back to Sign In</Link>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setVerificationSentTo(null)
+                      navigate(`/${role}/login`)
+                    }}
+                  >
+                    Go to {isStudent ? 'Student' : 'Mentor'} Sign In
                   </Button>
                 </div>
               </div>
@@ -302,11 +429,11 @@ export function AuthPortalPage({
                 <Button
                   type="submit"
                   variant={isStudent ? 'gradient' : 'default'}
-                  className="w-full"
+                  className={cn('w-full', !isStudent && 'bg-violet-600 hover:bg-violet-500')}
                   disabled={submitting || !isConfigured}
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {mode === 'login' && 'Sign In'}
+                  {mode === 'login' && `Sign In as ${isStudent ? 'Student' : 'Mentor'}`}
                   {mode === 'signup' && `Register as ${isStudent ? 'Student' : 'Mentor'}`}
                   {mode === 'forgot' && 'Send Reset Link'}
                 </Button>
@@ -314,7 +441,7 @@ export function AuthPortalPage({
                 <div className="pt-2 text-center text-xs text-muted-foreground">
                   {mode === 'login' && (
                     <>
-                      New here?{' '}
+                      Don&apos;t have a {role} account yet?{' '}
                       <Link
                         to={`/${role}/signup`}
                         className="font-medium text-primary hover:underline"
@@ -325,7 +452,7 @@ export function AuthPortalPage({
                   )}
                   {mode === 'signup' && (
                     <>
-                      Already have a {role} account?{' '}
+                      Already registered as a {role}?{' '}
                       <Link
                         to={`/${role}/login`}
                         className="font-medium text-primary hover:underline"

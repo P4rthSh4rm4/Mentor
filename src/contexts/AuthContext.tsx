@@ -39,49 +39,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [mentorProfile, setMentorProfile] = useState<MentorProfile | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const loadProfiles = useCallback(async (userId: string): Promise<Profile | null> => {
-    if (!supabase) return null
-    const { data: profileData, error: profileErr } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle()
+  const loadProfiles = useCallback(
+    async (userId: string): Promise<{ profile: Profile | null; error?: string }> => {
+      if (!supabase) return { profile: null, error: 'Supabase client is not configured.' }
 
-    if (profileErr) {
-      console.error('Error fetching profile:', profileErr.message)
-      return null
-    }
-
-    if (!profileData) {
-      setProfile(null)
-      setStudentProfile(null)
-      setMentorProfile(null)
-      return null
-    }
-
-    const typedProfile = profileData as Profile
-    setProfile(typedProfile)
-
-    if (typedProfile.role === 'student') {
-      const { data: sp } = await supabase
-        .from('student_profiles')
+      const { data: profileData, error: profileErr } = await supabase
+        .from('profiles')
         .select('*')
-        .eq('user_id', userId)
+        .eq('id', userId)
         .maybeSingle()
-      setStudentProfile((sp as StudentProfile) ?? null)
-      setMentorProfile(null)
-    } else {
-      const { data: mp } = await supabase
-        .from('mentor_profiles')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle()
-      setMentorProfile((mp as MentorProfile) ?? null)
-      setStudentProfile(null)
-    }
 
-    return typedProfile
-  }, [])
+      if (profileErr) {
+        console.error('Error fetching profile:', profileErr.message)
+        return { profile: null, error: profileErr.message }
+      }
+
+      if (!profileData) {
+        setProfile(null)
+        setStudentProfile(null)
+        setMentorProfile(null)
+        return { profile: null }
+      }
+
+      const typedProfile = profileData as Profile
+      setProfile(typedProfile)
+
+      if (typedProfile.role === 'student') {
+        const { data: sp } = await supabase
+          .from('student_profiles')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle()
+        setStudentProfile((sp as StudentProfile) ?? null)
+        setMentorProfile(null)
+      } else {
+        const { data: mp } = await supabase
+          .from('mentor_profiles')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle()
+        setMentorProfile((mp as MentorProfile) ?? null)
+        setStudentProfile(null)
+      }
+
+      return { profile: typedProfile }
+    },
+    []
+  )
 
   const refreshProfile = useCallback(async () => {
     if (user?.id) {
@@ -163,10 +167,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error
     if (!data.user) throw new Error('Authentication failed. Please try again.')
 
-    const loaded = await loadProfiles(data.user.id)
+    let { profile: loaded, error: loadErr } = await loadProfiles(data.user.id)
+
+    // If user existed in auth.users before SQL trigger was installed, try provisioning via RPC
+    if (!loaded && !loadErr) {
+      const metaRole = data.user.user_metadata?.role
+      const fallbackRole: UserRole =
+        metaRole === 'mentor' || metaRole === 'student' ? metaRole : expectedRole
+      const fallbackName =
+        (data.user.user_metadata?.full_name as string | undefined) ||
+        data.user.email?.split('@')[0] ||
+        'User'
+
+      const { error: rpcErr } = await client.rpc('ensure_user_profile', {
+        p_role: fallbackRole,
+        p_full_name: fallbackName,
+      })
+
+      if (!rpcErr) {
+        const retry = await loadProfiles(data.user.id)
+        loaded = retry.profile
+        loadErr = retry.error
+      }
+    }
+
+    if (loadErr) {
+      await client.auth.signOut()
+      throw new Error(`Database profile error: ${loadErr}`)
+    }
+
     if (!loaded) {
       await client.auth.signOut()
-      throw new Error('User profile could not be found. Contact support.')
+      throw new Error(
+        `No ${expectedRole} profile was found for this account. Please register a new ${expectedRole} account on the Sign Up tab.`
+      )
     }
 
     if (loaded.role !== expectedRole) {
@@ -175,7 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStudentProfile(null)
       setMentorProfile(null)
       throw new Error(
-        `This account is registered as a ${loaded.role}. Please sign in through the ${loaded.role} portal.`
+        `This email is registered as a ${loaded.role}. Please sign in through the ${loaded.role} portal or use a different email for a ${expectedRole} account.`
       )
     }
 

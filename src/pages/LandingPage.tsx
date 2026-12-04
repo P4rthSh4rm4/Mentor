@@ -216,6 +216,9 @@ export function LandingPage() {
             <a href="#mentors" className="transition-colors hover:text-foreground">
               Mentors
             </a>
+            <Link to="/for-mentors" className="transition-colors hover:text-foreground">
+              For Mentors
+            </Link>
             <a href="#faq" className="transition-colors hover:text-foreground">
               FAQ
             </a>
@@ -238,8 +241,8 @@ export function LandingPage() {
               </Button>
             ) : (
               <>
-                <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-                  <Link to="/mentor/login">Mentor Portal</Link>
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/mentor/login">Mentor Login</Link>
                 </Button>
                 <Button asChild variant="outline" size="sm">
                   <Link to="/student/login">Student Login</Link>
@@ -300,24 +303,31 @@ export function LandingPage() {
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
               <Link
-                to="/mentor/signup"
+                to="/for-mentors"
                 className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
               >
-                Apply as a Mentor →
+                Explore Mentor Page →
               </Link>
               <span>•</span>
               <Link
-                to="/student/login"
-                className="hover:text-foreground transition-colors"
+                to="/mentor/signup"
+                className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
               >
-                Student Sign In
+                Register as Mentor
               </Link>
               <span>•</span>
               <Link
                 to="/mentor/login"
                 className="hover:text-foreground transition-colors"
               >
-                Mentor Sign In
+                Mentor Login
+              </Link>
+              <span>•</span>
+              <Link
+                to="/student/login"
+                className="hover:text-foreground transition-colors"
+              >
+                Student Login
               </Link>
             </div>
           </motion.div>
